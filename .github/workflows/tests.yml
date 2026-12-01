@@ -94,6 +94,6 @@ jobs:
           cd upstream-mpt
           python -m pip install loguru
           python cli.py --help > /tmp/mpt-cli-help.txt
-          for flag in --video-subject --video-source --video-materials --video-aspect --video-count --video-language --voice-name --stop-at; do
+          for flag in --video-subject --video-source --video-materials --video-aspect --video-count --video-language --voice-name --stop-at --video-script --bgm-type --subtitle-enabled; do
             grep -q -- "$flag" /tmp/mpt-cli-help.txt
           done
