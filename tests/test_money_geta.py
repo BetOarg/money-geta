@@ -68,7 +68,7 @@ def test_render_invokes_mpt_cli_with_local_media_and_campaign_gate(tmp_path, mon
         captured["cwd"] = cwd
         result = Result()
         result.stdout = (
-            "--video-subject --video-source --video-materials --video-aspect --video-count --video-language --voice-name --stop-at"
+            "--video-subject --video-source --video-materials --video-aspect --video-count --video-language --voice-name --stop-at --video-script --bgm-type --subtitle-enabled"
             if command[-1] == "--help"
             else json.dumps({"task_id": "test-task", "result": {"videos": [str(video)]}})
         )
@@ -78,9 +78,12 @@ def test_render_invokes_mpt_cli_with_local_media_and_campaign_gate(tmp_path, mon
     args = Namespace(
         mpt_dir=mpt, mpt_python=python_exe, campaign=campaign, materials=[media],
         subject="GTA VI test", aspect="9:16", count=1,
-        language="en-US", voice=None, jobs_root=tmp_path / "jobs",
+        language="en-US", voice=None, jobs_root=tmp_path / "jobs", allow_mpt_script=True,
     )
     assert money_geta.run_mpt(args) == 0
+    assert captured["command"][captured["command"].index("--bgm-type") + 1] == "none"
+    assert "--subtitle-enabled" in captured["command"]
+    assert "--video-script" not in captured["command"]
     assert captured["cwd"] == mpt
     assert len(calls) == 2
     assert calls[0][-1] == "--help"

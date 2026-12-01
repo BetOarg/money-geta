@@ -39,6 +39,7 @@ Money-Geta se considera centro operativo cuando un usuario puede crear un proyec
 - [ ] Añadir corroboración asistida con revisión humana, detección de contradicciones y controles de independencia; el modelo no puede adjudicar verdad.
 - [x] Añadir proveedor de imágenes Openverse con búsqueda opt-in, filtro comercial y ledger local; metadatos de derechos siguen sin verificar.
 - [ ] Añadir TTS configurable, sin acoplarlo a un proveedor.
+- [x] `render` narra el guion aprobado exacto (hash-bound) vía `--video-script`, sin BGM implícita y con subtítulos explícitos; guion escrito por MPT solo con opt-in y bloqueado en Noticias/Educación.
 - [ ] Benchmarks antes de incorporar ClipsAI, FunClip, WhisperX, Silero VAD, MediaPipe, Auto-Editor o MoviePy.
 
 ## Fase 3 — Perfiles temáticos

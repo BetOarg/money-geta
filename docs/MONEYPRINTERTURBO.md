@@ -27,3 +27,18 @@ If Pexels key issuance is unavailable, do not make Pexels a required dependency.
 ## Network exposure
 
 Use `127.0.0.1` for a local single-user installation. Only bind to `0.0.0.0` when LAN exposure is intentional and the API is protected. Never expose the service publicly without authentication and a security review.
+
+## Narrating an approved script (default path)
+
+`money-geta render` no longer lets MoneyPrinterTurbo write narration silently. Pass the hash-bound approved script:
+
+```powershell
+money-geta render --mpt-dir C:\MPT --campaign <projects>\<project>\campaigns\<campaign>\campaign.json `
+  --script-id script-... --script-sha256 <sha256> --materials clip1.mp4 clip2.mp4 --voice es-AR-TomasNeural-Male
+```
+
+- The script must be registered and approved with `money-geta script-review` and unchanged since approval; the `narration` field is sent verbatim through `--video-script`, so MPT skips LLM script generation. With `--video-source local` MPT also skips LLM search terms, so this path needs no LLM credentials.
+- `--bgm-type none` is always sent: bundled/random MPT music has no rights record in Money-Geta.
+- Subtitles are requested with `--subtitle-enabled` (`--no-subtitles` disables them).
+- `--allow-mpt-script --subject "..."` keeps the old behaviour (MPT's LLM writes an unreviewed script) and is recorded as `script_source: mpt_unreviewed`. It is blocked for profiles with `factual_claims_required` (News, Education).
+- Edge TTS (the MPT default voice provider) is free but needs internet access to Microsoft's speech endpoint.

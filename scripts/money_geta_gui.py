@@ -338,7 +338,9 @@ class MoneyGetaApp:
         except (OSError, ValueError) as exc:
             messagebox.showerror("No se pudo guardar la campaña", str(exc))
             return
-        args = ["render", "--mpt-dir", self.mpt_var.get(), "--campaign", str(campaign_path),
+        if not messagebox.askyesno("Guion no revisado", "Este render rápido deja que MoneyPrinterTurbo escriba la narración con su propio LLM, sin revisión ni claims. El resultado es solo un borrador. Para narrar un guion aprobado usá la CLI: money-geta render --script-id ... --script-sha256 ... ¿Continuar?"):
+            return
+        args = ["render", "--mpt-dir", self.mpt_var.get(), "--campaign", str(campaign_path), "--allow-mpt-script",
             "--subject", self.subject_var.get().strip(), "--materials", *[str(p) for p in self.render_materials],
             "--language", self.language_var.get().strip() or "es", "--aspect", self.aspect_var.get(),
             "--count", str(count), "--jobs-root", self.jobs_var.get()]

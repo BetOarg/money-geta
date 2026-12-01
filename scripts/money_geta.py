@@ -154,7 +154,8 @@ def doctor() -> int:
                 [str(mpt_python), str(mpt_dir / "cli.py"), "--help"],
                 cwd=mpt_dir, capture_output=True, text=True, check=False,
             )
-            required = ("--video-subject", "--video-source", "--video-materials", "--video-count", "--stop-at")
+            required = ("--video-subject", "--video-source", "--video-materials", "--video-count", "--stop-at",
+                        "--video-script", "--bgm-type", "--subtitle-enabled")
             ok = help_result.returncode == 0 and all(flag in help_result.stdout for flag in required)
             detail = str(mpt_python) if ok else (help_result.stderr.strip() or "CLI contract check failed")
         except (OSError, FileNotFoundError) as exc:
@@ -573,6 +574,45 @@ def resolve_mpt_python(mpt_dir: Path, override: Path | None = None) -> Path:
     return Path(sys.executable).resolve()
 
 
+MAX_MPT_SCRIPT_CHARS = 5000
+
+
+def resolve_approved_script(campaign_path: Path, script_id: str, sha256: str) -> dict:
+    """Return the narration of a hash-bound, currently approved script draft for a projects-root campaign."""
+    from scripts.script_registry import check_script, list_scripts
+
+    campaign_file = campaign_path.expanduser().resolve(strict=True)
+    try:
+        manifest = json.loads(campaign_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        raise ValueError("Campaign manifest is unreadable.") from None
+    project_id, campaign_id = manifest.get("project_id"), manifest.get("campaign_id")
+    if not isinstance(project_id, str) or not isinstance(campaign_id, str):
+        raise ValueError("Approved scripts require a project campaign (campaign.json with project_id/campaign_id).")
+    root = campaign_file.parents[3]
+    expected = root / project_id / "campaigns" / campaign_id / "campaign.json"
+    if expected.resolve() != campaign_file:
+        raise ValueError("Campaign manifest is not inside its projects root layout.")
+    passed, problems = check_script(project_id, campaign_id, script_id, sha256, root=root)
+    if not passed:
+        raise ValueError("Script is not approved for this exact hash: " + "; ".join(problems))
+    registered = next((item for item in list_scripts(project_id, campaign_id, root=root)
+                       if item.get("script_id") == script_id), None)
+    if registered is None:
+        raise ValueError("Script registration disappeared during validation.")
+    script_path = Path(registered["path"])
+    data = script_path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise ValueError("Script file changed after approval check.")
+    script = json.loads(data.decode("utf-8"))["script"]
+    narration = script["narration"].strip()
+    if len(narration) > MAX_MPT_SCRIPT_CHARS:
+        raise ValueError(f"Approved narration exceeds {MAX_MPT_SCRIPT_CHARS} characters for the MPT CLI.")
+    return {"script_id": script_id, "sha256": sha256, "title": script["title"].strip(),
+            "narration": narration, "path": str(script_path),
+            "factual_claims_required": manifest.get("factual_claims_required") is True}
+
+
 def run_mpt(args: argparse.Namespace) -> int:
     mpt_dir = args.mpt_dir.expanduser().resolve()
     mpt_runtime_root = Path(os.environ.get("MPT_HOME") or mpt_dir).expanduser().resolve()
@@ -604,6 +644,38 @@ def run_mpt(args: argparse.Namespace) -> int:
             print(f"- {problem}")
         return 2
 
+    script_id = getattr(args, "script_id", None)
+    script_sha256 = getattr(args, "script_sha256", None)
+    allow_mpt_script = getattr(args, "allow_mpt_script", False)
+    approved_script = None
+    if bool(script_id) != bool(script_sha256):
+        print("FAIL: --script-id and --script-sha256 must be given together.")
+        return 2
+    if script_id:
+        try:
+            approved_script = resolve_approved_script(args.campaign, script_id, script_sha256)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+            print(f"BLOCKED: {exc}")
+            return 2
+        print(f"APPROVED SCRIPT: {script_id} sha256={script_sha256}")
+    else:
+        try:
+            factual = json.loads(args.campaign.read_text(encoding="utf-8")).get("factual_claims_required") is True
+        except (OSError, UnicodeError, json.JSONDecodeError, AttributeError):
+            factual = False
+        if factual:
+            print("BLOCKED: this profile requires factual review; pass --script-id/--script-sha256 of an approved script.")
+            return 2
+        if not allow_mpt_script:
+            print("BLOCKED: without an approved script MoneyPrinterTurbo would write an UNREVIEWED narration with its own LLM. "
+                  "Pass --script-id/--script-sha256, or --allow-mpt-script to accept an unreviewed draft render.")
+            return 2
+        if not (args.subject or "").strip():
+            print("FAIL: --subject is required when MoneyPrinterTurbo writes the script.")
+            return 2
+        print("WARNING: MoneyPrinterTurbo will generate an UNREVIEWED script; the render must be treated as a draft.")
+    subject = approved_script["title"] if approved_script and not (args.subject or "").strip() else args.subject
+
     materials = [item.expanduser().resolve() for item in args.materials]
     missing = [str(item) for item in materials if not item.is_file()]
     if missing:
@@ -627,6 +699,7 @@ def run_mpt(args: argparse.Namespace) -> int:
     required_flags = (
         "--video-subject", "--video-source", "--video-materials",
         "--video-aspect", "--video-count", "--stop-at",
+        "--video-script", "--bgm-type", "--subtitle-enabled",
     )
     missing_flags = [flag for flag in required_flags if flag not in help_result.stdout]
     if missing_flags:
@@ -635,13 +708,18 @@ def run_mpt(args: argparse.Namespace) -> int:
 
     command = [
         str(mpt_python), str(cli_file),
-        "--video-subject", args.subject,
+        "--video-subject", subject,
         "--video-source", "local",
         "--video-materials", ",".join(str(item) for item in materials),
         "--video-aspect", args.aspect,
         "--video-count", str(args.count),
         "--stop-at", "video",
+        # Bundled/random MPT music has no rights record in Money-Geta; never add it implicitly.
+        "--bgm-type", "none",
+        "--subtitle-enabled" if getattr(args, "subtitles", True) else "--no-subtitle-enabled",
     ]
+    if approved_script:
+        command += ["--video-script", approved_script["narration"]]
     if args.language:
         command += ["--video-language", args.language]
     if args.voice:
@@ -649,10 +727,13 @@ def run_mpt(args: argparse.Namespace) -> int:
 
     print("CAMPAIGN FIELDS: PASS")
     print("HUMAN REVIEW REQUIRED: confirm actual footage rights, creator credits and final export.")
-    session = create_session_dir(args.jobs_root, f"render-{args.subject[:32]}")
-    write_manifest(session, stage="rendering", subject=args.subject, campaign_path=str(args.campaign.resolve()),
+    session = create_session_dir(args.jobs_root, f"render-{subject[:32]}")
+    write_manifest(session, stage="rendering", subject=subject, campaign_path=str(args.campaign.resolve()),
                    input_media=[str(item) for item in materials], aspect=args.aspect, count=args.count,
-                   engine="MoneyPrinterTurbo")
+                   engine="MoneyPrinterTurbo", bgm="none",
+                   subtitles=bool(getattr(args, "subtitles", True)),
+                   script_source="approved" if approved_script else "mpt_unreviewed",
+                   script_id=script_id, script_sha256=script_sha256)
     print("Starting MoneyPrinterTurbo local-media pipeline...")
     completed = subprocess.run(command, cwd=mpt_dir, capture_output=True, text=True, check=False)
     if completed.stdout:
@@ -697,7 +778,9 @@ def run_mpt(args: argparse.Namespace) -> int:
             registered = register_artifact(
                 args.campaign, video, allowed_root=mpt_runtime_root / "storage" / "tasks",
                 metadata={"engine": "MoneyPrinterTurbo", "format": args.aspect,
-                          "subject": args.subject, "language": args.language,
+                          "subject": subject, "language": args.language,
+                          "script_source": "approved" if approved_script else "mpt_unreviewed",
+                          "script_id": script_id, "script_sha256": script_sha256,
                           "count": args.count, "voice": args.voice,
                           "session_id": session.name, "task_id": payload.get("task_id")},
             )
@@ -919,7 +1002,12 @@ def main(argv: list[str] | None = None) -> int:
     render.add_argument("--mpt-dir", type=Path, default=env_path("MONEYPRINTERTURBO_DIR"))
     render.add_argument("--mpt-python", type=Path, default=env_path("MONEYPRINTERTURBO_PYTHON"))
     render.add_argument("--campaign", type=Path, required=True)
-    render.add_argument("--subject", required=True)
+    render.add_argument("--subject", default="", help="video topic; defaults to the approved script title")
+    render.add_argument("--script-id", default=None, help="approved script ID from script-review")
+    render.add_argument("--script-sha256", default=None, help="exact SHA-256 of the approved script draft")
+    render.add_argument("--allow-mpt-script", action="store_true",
+                        help="let MPT's LLM write an unreviewed script (blocked for news/education)")
+    render.add_argument("--no-subtitles", dest="subtitles", action="store_false")
     render.add_argument("--materials", type=Path, nargs="+", required=True)
     render.add_argument("--language", default="en-US")
     render.add_argument("--voice", default=None, help="MPT voice identifier; defaults to installed config")
