@@ -38,7 +38,11 @@ Money-Geta se considera centro operativo cuando un usuario puede crear un proyec
 - [x] Añadir ledger append-only de afirmaciones, referencias a evidencias capturadas y evaluación humana supported/contradicted/unsupported/unverified.
 - [ ] Añadir corroboración asistida con revisión humana, detección de contradicciones y controles de independencia; el modelo no puede adjudicar verdad.
 - [x] Añadir proveedor de imágenes Openverse con búsqueda opt-in, filtro comercial y ledger local; metadatos de derechos siguen sin verificar.
-- [ ] Añadir TTS configurable, sin acoplarlo a un proveedor.
+- [x] TTS configurable y gratuito (espeak-ng/Piper offline, edge-tts online con opt-in) con `money-geta narrate`: voz por escena, duraciones y subtítulos sincronizados. Probado en Linux/CI; pendiente en Windows (`docs/NARRATION_TTS.md`).
+- [x] `money-geta preview` con gate previo: guion aprobado + cada asset con derechos/integridad vigentes.
+- [x] E2E real en CI: guion aprobado → asset con derechos → timeline → voz → preview → QC central → aprobación → `publication-check` → export local.
+- [ ] Importar clips propios (gameplay) a la biblioteca con registro de derechos.
+- [ ] Subtítulos por frase y ducking de música bajo la voz.
 - [x] `render` narra el guion aprobado exacto (hash-bound) vía `--video-script`, sin BGM implícita y con subtítulos explícitos; guion escrito por MPT solo con opt-in y bloqueado en Noticias/Educación.
 - [ ] Benchmarks antes de incorporar ClipsAI, FunClip, WhisperX, Silero VAD, MediaPipe, Auto-Editor o MoviePy.
 

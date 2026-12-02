@@ -124,6 +124,9 @@ def doctor() -> int:
     optional_tools = [
         ("yt-dlp", shutil.which("yt-dlp")),
         ("PySceneDetect", shutil.which("scenedetect")),
+        ("TTS espeak-ng (offline)", shutil.which("espeak-ng")),
+        ("TTS Piper (offline)", shutil.which("piper")),
+        ("TTS edge-tts (online, free)", shutil.which("edge-tts")),
     ]
     for label, executable in optional_tools:
         checks.append((label, executable is not None, executable or "not found on PATH"))
@@ -940,6 +943,25 @@ def main(argv: list[str] | None = None) -> int:
     scene_assets.add_argument("--script-id", required=True)
     scene_assets.add_argument("--sha256", required=True)
     scene_assets.add_argument("--limit", type=int, choices=range(1, 11), default=5)
+    narrate = sub.add_parser("narrate", help="synthesize free TTS narration for an approved script's timeline")
+    narrate.add_argument("--project", required=True)
+    narrate.add_argument("--campaign", required=True)
+    narrate.add_argument("--script-id", required=True)
+    narrate.add_argument("--sha256", required=True)
+    narrate.add_argument("--provider", choices=("espeak", "piper", "edge"), default="espeak")
+    narrate.add_argument("--voice", default="", help="espeak voice (es-419) or edge voice (es-AR-TomasNeural)")
+    narrate.add_argument("--tts-model", default="", help="Piper .onnx voice file")
+    narrate.add_argument("--tts-executable", default="", help="explicit path to espeak-ng/piper/edge-tts")
+    narrate.add_argument("--allow-network", action="store_true", help="required for edge (online service)")
+    preview = sub.add_parser("preview", help="compose a local draft MP4 preview of an approved script's timeline")
+    preview.add_argument("--project", required=True)
+    preview.add_argument("--campaign", required=True)
+    preview.add_argument("--script-id", required=True)
+    preview.add_argument("--sha256", required=True)
+    preview.add_argument("--output", type=Path, required=True, help="new MP4 path (never overwritten)")
+    preview.add_argument("--resolution", choices=("1080x1920", "720x1280", "540x960"), default="720x1280",
+                         help="720x1280 is the recommended preview size on 8 GB RAM")
+    preview.add_argument("--fps", type=int, choices=(24, 25, 30), default=30)
     image_search = sub.add_parser("image-search", help="find commercially-filtered stock images via Openverse and save candidates")
     image_search.add_argument("--project", required=True)
     image_search.add_argument("--campaign", required=True)
@@ -1111,6 +1133,44 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, RuntimeError) as exc:
             print(f"FAIL: scene asset matching: {exc}")
             return 2
+    if args.command == "narrate":
+        from scripts.timeline_narration import narrate_timeline
+        from scripts.tts import TTSConfig, TTSError
+        config = TTSConfig(provider=args.provider, voice=args.voice, model=args.tts_model,
+                           executable=args.tts_executable, allow_network=args.allow_network)
+        try:
+            manifest = narrate_timeline(args.project, args.campaign, args.script_id, args.sha256, config)
+        except (OSError, ValueError, TTSError) as exc:
+            print(f"FAIL: narration: {exc}")
+            return 2
+        total = sum(item["spoken_seconds"] for item in manifest["scenes"])
+        print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        print(f"NARRATION: {len(manifest['scenes'])} scenes · {total:.1f}s · provider={manifest['provider']} · "
+              "listen before approving; no render or publishing authorized")
+        return 0
+    if args.command == "preview":
+        from scripts.script_registry import check_script
+        from scripts.timeline_composer import compose_preview
+        from scripts.timeline_plan import load_timeline
+        try:
+            passed, problems = check_script(args.project, args.campaign, args.script_id, args.sha256)
+            if not passed:
+                raise ValueError("script not approved for this hash: " + "; ".join(problems))
+            timeline = load_timeline(args.project, args.campaign, args.script_id, args.sha256)
+            if timeline is None:
+                raise ValueError("no saved timeline for this script hash")
+            from scripts.timeline_gate import timeline_gate
+            blocking = timeline_gate(timeline)
+            if blocking:
+                raise ValueError("timeline gate blocked: " + "; ".join(blocking))
+            width, height = (int(part) for part in args.resolution.split("x"))
+            output = compose_preview(timeline, args.output, width=width, height=height, fps=args.fps)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"FAIL: preview: {exc}")
+            return 2
+        print(f"PREVIEW: {output}")
+        print("NEXT: run central QC and human review before any final export; publishing stays manual.")
+        return 0
     if args.command == "asset-library":
         from scripts.media_library import MediaLibraryError, list_media_assets, search_media_assets, verify_media_library
         try:
