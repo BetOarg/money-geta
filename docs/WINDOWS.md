@@ -76,6 +76,20 @@ money-geta media transcribe --source "C:\Videos\gameplay.mp4" --output-dir ".\jo
 money-geta media burn-subtitles --source "C:\Videos\gameplay.mp4" --subtitles ".\jobs\captions\gameplay.srt" --output ".\jobs\gameplay-subtitled.mp4"
 ```
 
+## Narration and local preview (free TTS)
+
+Install at least one voice engine and check it with `money-geta doctor`:
+- espeak-ng (offline): install the MSI from the espeak-ng GitHub releases and add it to PATH.
+- Piper (offline, better quality): unzip the Windows release, add `piper.exe` to PATH and download one Spanish `.onnx` voice with its `.onnx.json`.
+- edge-tts (online, free, no key): `pip install edge-tts`; requires `--allow-network`.
+
+```powershell
+money-geta narrate --project P --campaign C --script-id S --sha256 H --provider espeak --voice es-419
+money-geta preview --project P --campaign C --script-id S --sha256 H --output .\renders\preview-01.mp4
+```
+
+Not yet validated on Windows 11; see `docs/NARRATION_TTS.md` for limits and measured reference timings.
+
 ## MoneyPrinterTurbo render
 
 Rendering requires a completed campaign evidence file and one or more local media files:
