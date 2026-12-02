@@ -73,7 +73,8 @@ def test_verify_detects_tampered_import(tmp_path):
     result = import_owned_video("gaming-project", "gameplay", source,
         rights_basis="self_recorded", rights_evidence="Recorded by me",
         reviewer="Operator", confirm_rights=True, root=root)
-    Path(result["local_path"]).write_bytes(b"tampered")
+    imported = list_owned_videos("gaming-project", "gameplay", root=root)
+    Path(imported[0]["local_path"]).write_bytes(b"tampered")
     report = verify_owned_videos("gaming-project", "gameplay", root=root)
     assert report["status"] == "BLOCKED"
     assert report["issues"][0]["integrity_status"] == "hash_mismatch"
