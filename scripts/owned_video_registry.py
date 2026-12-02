@@ -1,8 +1,8 @@
-"Local-first intake and integrity ledger for operator-owned/authorized video clips.
+"""Local-first intake and integrity ledger for operator-owned/authorized video clips.
 
 This module catalogs and copies local files only. It does not download, transcode,
 render, publish, or certify legal ownership.
-"
+"""
 from __future__ import annotations
 import hashlib, json, os, re
 from datetime import datetime, timezone
