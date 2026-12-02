@@ -39,6 +39,8 @@ jobs:
           python -m pip install pytest
       - name: Render synthetic preview and verify streams/duration
         run: python -m pytest -q tests/test_timeline_composer_ffmpeg.py
+      - name: Perceptual QC against real FFmpeg filters
+        run: python -m pytest -q -rs tests/test_perceptual_qc.py
 
   windows-smoke:
     runs-on: windows-latest
