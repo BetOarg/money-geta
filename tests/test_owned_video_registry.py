@@ -93,3 +93,18 @@ def test_third_party_import_requires_attribution(tmp_path):
         import_owned_video("gaming-project", "gameplay", source,
             rights_basis="licensed", rights_evidence="Written license checked",
             reviewer="Operator", confirm_rights=True, root=root)
+
+def test_owned_video_cli_import_list_and_verify(tmp_path, monkeypatch, capsys):
+    from scripts.money_geta import main
+    root = setup_campaign(tmp_path)
+    source = tmp_path / "cli-capture.mp4"
+    source.write_bytes(b"cli video")
+    monkeypatch.setenv("MONEY_GETA_PROJECTS_DIR", str(root))
+    assert main(["owned-video", "import", "--project", "gaming-project", "--campaign", "gameplay",
+        "--file", str(source), "--rights-basis", "self_recorded", "--rights-evidence",
+        "Recorded directly by the operator", "--reviewer", "Operator", "--confirm-rights"]) == 0
+    assert "operator_attested" in capsys.readouterr().out
+    assert main(["owned-video", "list", "--project", "gaming-project", "--campaign", "gameplay"]) == 0
+    assert "cli-capture.mp4" in capsys.readouterr().out
+    assert main(["owned-video", "verify", "--project", "gaming-project", "--campaign", "gameplay"]) == 0
+    assert "OWNED_VIDEO_LIBRARY: PASS" in capsys.readouterr().out
