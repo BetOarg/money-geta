@@ -10,7 +10,8 @@ def analyze(path:Path,*,black_min:float=1.0,freeze_min:float=2.0,silence_min:flo
     source=path.expanduser().resolve()
     if not source.is_file(): raise ValueError(f"Input file does not exist: {source}")
     if timeout<1 or black_min<0 or freeze_min<0 or silence_min<0: raise ValueError("Thresholds must be non-negative and timeout positive")
-    vf=f"blackdetect=d=0.10:pix_th=0.10:duration={black_min},freezedetect=n=-60dB:d={freeze_min}"
+    # blackdetect has no "duration" option; "d" (black_min_duration) is the minimum black span to report.
+    vf=f"blackdetect=d={black_min}:pix_th=0.10,freezedetect=n=-60dB:d={freeze_min}"
     af=f"silencedetect=n=-50dB:d={silence_min}"
     cmd=["ffmpeg","-hide_banner","-nostats","-i",str(source),"-vf",vf,"-af",af,"-f","null","-"]
     try: proc=subprocess.run(cmd,capture_output=True,text=True,timeout=timeout,check=False)
