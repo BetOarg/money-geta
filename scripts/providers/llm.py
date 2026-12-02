@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 from urllib.error import HTTPError, URLError
@@ -49,10 +50,11 @@ class LLMConfig:
             raise ProviderConfigurationError("LLM base URL must use HTTP or HTTPS.")
         if self.timeout_seconds <= 0 or self.timeout_seconds > 300:
             raise ProviderConfigurationError("LLM timeout must be between 0 and 300 seconds.")
-        if self.base_url.startswith("https://") is False and not (
-            self.base_url.startswith("http://localhost")
-            or self.base_url.startswith("http://127.0.0.1")
-        ):
+        parsed = urlsplit(self.base_url)
+        if not parsed.hostname:
+            raise ProviderConfigurationError("LLM base URL needs a host.")
+        # Compare the parsed host, not a string prefix: "http://localhost.example.com" is remote.
+        if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
             raise ProviderConfigurationError("Non-local LLM endpoints must use HTTPS.")
 
 

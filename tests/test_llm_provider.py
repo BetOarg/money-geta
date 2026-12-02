@@ -90,3 +90,16 @@ def test_error_message_does_not_expose_api_key(monkeypatch):
 def test_rejects_malformed_provider_response():
     with pytest.raises(ProviderRequestError, match="missing choices"):
         extract_text({})
+
+
+@pytest.mark.parametrize("url", ["http://localhost.example.com/v1", "http://127.0.0.1.nip.io/v1",
+                                 "http://localhost@evil.example/v1", "http:///v1"])
+def test_plain_http_only_for_real_loopback_hosts(url):
+    with pytest.raises(ProviderConfigurationError):
+        LLMConfig(url, "model").validate()
+
+
+@pytest.mark.parametrize("url", ["http://localhost:11434/v1", "http://127.0.0.1:8080/v1", "http://[::1]:8080/v1",
+                                 "https://api.example.com/v1"])
+def test_local_http_and_remote_https_are_allowed(url):
+    LLMConfig(url, "model").validate()
