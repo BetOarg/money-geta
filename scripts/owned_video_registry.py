@@ -70,6 +70,8 @@ def import_owned_video(project_id: str, campaign_id: str, source: Path | str, *,
         raise OwnedVideoError("Rights evidence must contain 1–2000 characters.")
     if not isinstance(attribution, str) or len(attribution) > 1000:
         raise OwnedVideoError("Attribution must not exceed 1000 characters.")
+    if rights_basis != "self_recorded" and not attribution.strip():
+        raise OwnedVideoError("Attribution is required for licensed or permission-granted third-party clips.")
     source_path = Path(source).expanduser()
     _reject_symlink_components(source_path)
     try:
