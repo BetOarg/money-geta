@@ -7,7 +7,7 @@ from scripts.owned_video_registry import OwnedVideoError, import_owned_video, li
 
 def setup_campaign(tmp_path):
     root = tmp_path / "projects"
-    create_project("Gaming project", "gaming", root=root)
+    create_project("Gaming project", "viral", root=root)
     create_campaign("gaming-project", "Gameplay", "YouTube Shorts", root=root)
     return root
 
@@ -45,7 +45,10 @@ def test_import_rejects_unsupported_extension_and_symlink(tmp_path):
             rights_basis="self_recorded", rights_evidence="I recorded it",
             reviewer="Operator", confirm_rights=True, root=root)
     link = tmp_path / "capture.mp4"
-    link.symlink_to(source)
+    try:
+        link.symlink_to(source)
+    except OSError:
+        pytest.skip("Symlink creation is unavailable on this runner.")
     with pytest.raises((ValueError, OSError)):
         import_owned_video("gaming-project", "gameplay", link,
             rights_basis="self_recorded", rights_evidence="I recorded it",
@@ -81,3 +84,12 @@ def test_invalid_ledger_record_is_rejected(tmp_path):
     (campaign_file.parent / "owned_video_ledger.jsonl").write_text(json.dumps({"schema_version": 1}) + "\n")
     with pytest.raises(OwnedVideoError, match="invalid record"):
         list_owned_videos("gaming-project", "gameplay", root=root)
+
+def test_third_party_import_requires_attribution(tmp_path):
+    root = setup_campaign(tmp_path)
+    source = tmp_path / "licensed.mp4"
+    source.write_bytes(b"licensed video")
+    with pytest.raises(OwnedVideoError, match="Attribution is required"):
+        import_owned_video("gaming-project", "gameplay", source,
+            rights_basis="licensed", rights_evidence="Written license checked",
+            reviewer="Operator", confirm_rights=True, root=root)
