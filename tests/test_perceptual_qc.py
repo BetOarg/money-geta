@@ -42,3 +42,23 @@ def test_threshold_validation(tmp_path):
     media.write_bytes(b"x")
     with pytest.raises(ValueError, match="Thresholds"):
         perceptual_qc.analyze(media, freeze_min=-1)
+
+
+import shutil as _shutil
+import subprocess as _subprocess
+
+import pytest as _pytest
+
+
+@_pytest.mark.skipif(not _shutil.which("ffmpeg"), reason="FFmpeg is required")
+def test_real_ffmpeg_accepts_filters_and_reports_black_and_silence(tmp_path):
+    """Regression: an invalid blackdetect option made every real FFmpeg run fail (exit 8)."""
+    from scripts.perceptual_qc import analyze
+    clip = tmp_path / "black-silent.mp4"
+    _subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                     "-f", "lavfi", "-i", "color=c=black:s=160x90:r=24:d=3",
+                     "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "3",
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True, timeout=60)
+    report = analyze(clip, black_min=1.0, freeze_min=2.0, silence_min=1.0)
+    assert report["observations"]["black_segments"], report
+    assert report["observations"]["silence_starts"], report
