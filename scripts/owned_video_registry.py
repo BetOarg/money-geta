@@ -4,7 +4,7 @@ This module catalogs and copies local files only. It does not download, transcod
 render, publish, or certify legal ownership.
 """
 from __future__ import annotations
-import hashlib, json, os, re
+import hashlib, json, math, os, re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -166,3 +166,58 @@ def verify_owned_videos(project_id: str, campaign_id: str, *, root: Path | None 
             "blocked_count": len(issues),
             "issues": [{"media_id": item["media_id"], "integrity_status": item["integrity_status"]} for item in issues],
             "items_by_id": {item["media_id"]: item for item in items}}
+
+
+def probe_owned_videos(project_id: str, campaign_id: str, *, root: Path | None = None) -> dict[str, Any]:
+    """Validate imported files with local FFprobe without changing the rights ledger."""
+    from scripts.media_pipeline import inspect_media
+
+    items = list_owned_videos(project_id, campaign_id, root=root)
+    results = []
+    for item in items:
+        result = {
+            "media_id": item["media_id"],
+            "local_path": item["local_path"],
+            "integrity_status": item["integrity_status"],
+            "usable_for_render": False,
+        }
+        if item["integrity_status"] != "verified":
+            result.update({"probe_status": "BLOCKED", "reason": "File integrity must pass before probing."})
+            results.append(result)
+            continue
+        try:
+            metadata = inspect_media(Path(item["local_path"]))
+            video = metadata.get("video") or {}
+            duration = metadata.get("duration_seconds")
+            width, height = video.get("width"), video.get("height")
+            valid = (
+                isinstance(duration, (int, float))
+                and math.isfinite(duration)
+                and duration > 0
+                and isinstance(width, int) and width > 0
+                and isinstance(height, int) and height > 0
+                and isinstance(video.get("codec_name"), str) and bool(video["codec_name"])
+            )
+            if not valid:
+                result.update({
+                    "probe_status": "BLOCKED",
+                    "reason": "FFprobe did not report a valid duration, video codec and positive dimensions.",
+                    "metadata": metadata,
+                })
+            else:
+                result.update({"probe_status": "PASS", "metadata": metadata})
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            result.update({"probe_status": "BLOCKED", "reason": str(exc) or "FFprobe validation failed."})
+        results.append(result)
+
+    blocked = sum(row["probe_status"] != "PASS" for row in results)
+    status = "EMPTY" if not results else ("PASS" if blocked == 0 else "BLOCKED")
+    return {
+        "status": status,
+        "asset_count": len(results),
+        "probed_count": len(results) - blocked,
+        "blocked_count": blocked,
+        "items": results,
+        "render_authorized": False,
+        "publishing_authorized": False,
+    }
