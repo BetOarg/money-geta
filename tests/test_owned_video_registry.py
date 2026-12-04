@@ -109,3 +109,89 @@ def test_owned_video_cli_import_list_and_verify(tmp_path, monkeypatch, capsys):
     assert "cli-capture.mp4" in capsys.readouterr().out
     assert main(["owned-video", "verify", "--project", "gaming-project", "--campaign", "gameplay"]) == 0
     assert "OWNED_VIDEO_LIBRARY: PASS" in capsys.readouterr().out
+
+
+def test_probe_owned_videos_requires_valid_video_stream(tmp_path, monkeypatch):
+    from scripts.owned_video_registry import probe_owned_videos
+    from scripts import media_pipeline
+
+    root = setup_campaign(tmp_path)
+    source = tmp_path / "capture.mp4"
+    source.write_bytes(b"video bytes")
+    import_owned_video("gaming-project", "gameplay", source,
+        rights_basis="self_recorded", rights_evidence="Recorded by me",
+        reviewer="Operator", confirm_rights=True, root=root)
+
+    monkeypatch.setattr(media_pipeline, "inspect_media", lambda path: {
+        "source": str(path), "duration_seconds": 12.5, "format": "mov,mp4",
+        "video": {"codec_name": "h264", "width": 1080, "height": 1920},
+        "audio": {"codec_name": "aac"},
+    })
+    report = probe_owned_videos("gaming-project", "gameplay", root=root)
+    assert report["status"] == "PASS"
+    assert report["probed_count"] == 1
+    assert report["items"][0]["metadata"]["duration_seconds"] == 12.5
+    assert report["items"][0]["usable_for_render"] is False
+    assert report["render_authorized"] is False
+    assert report["publishing_authorized"] is False
+
+
+def test_probe_owned_videos_blocks_corrupt_or_non_video_media(tmp_path, monkeypatch):
+    from scripts.owned_video_registry import probe_owned_videos
+    from scripts import media_pipeline
+
+    root = setup_campaign(tmp_path)
+    source = tmp_path / "capture.mp4"
+    source.write_bytes(b"not a real video")
+    import_owned_video("gaming-project", "gameplay", source,
+        rights_basis="self_recorded", rights_evidence="Recorded by me",
+        reviewer="Operator", confirm_rights=True, root=root)
+
+    monkeypatch.setattr(media_pipeline, "inspect_media", lambda path: {
+        "source": str(path), "duration_seconds": 0, "format": "mov,mp4",
+        "video": {}, "audio": {},
+    })
+    report = probe_owned_videos("gaming-project", "gameplay", root=root)
+    assert report["status"] == "BLOCKED"
+    assert report["blocked_count"] == 1
+    assert report["items"][0]["probe_status"] == "BLOCKED"
+    assert report["items"][0]["usable_for_render"] is False
+
+
+def test_probe_owned_videos_blocks_when_ffprobe_fails(tmp_path, monkeypatch):
+    from scripts.owned_video_registry import probe_owned_videos
+    from scripts import media_pipeline
+
+    root = setup_campaign(tmp_path)
+    source = tmp_path / "capture.mp4"
+    source.write_bytes(b"corrupt")
+    import_owned_video("gaming-project", "gameplay", source,
+        rights_basis="self_recorded", rights_evidence="Recorded by me",
+        reviewer="Operator", confirm_rights=True, root=root)
+
+    def fail_probe(path):
+        raise RuntimeError("ffprobe could not parse input")
+    monkeypatch.setattr(media_pipeline, "inspect_media", fail_probe)
+    report = probe_owned_videos("gaming-project", "gameplay", root=root)
+    assert report["status"] == "BLOCKED"
+    assert "ffprobe could not parse input" in report["items"][0]["reason"]
+
+
+def test_owned_video_cli_probe(tmp_path, monkeypatch, capsys):
+    from scripts.money_geta import main
+    from scripts import media_pipeline
+
+    root = setup_campaign(tmp_path)
+    source = tmp_path / "cli-capture.mp4"
+    source.write_bytes(b"cli video")
+    monkeypatch.setenv("MONEY_GETA_PROJECTS_DIR", str(root))
+    assert main(["owned-video", "import", "--project", "gaming-project", "--campaign", "gameplay",
+        "--file", str(source), "--rights-basis", "self_recorded", "--rights-evidence",
+        "Recorded directly by the operator", "--reviewer", "Operator", "--confirm-rights"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(media_pipeline, "inspect_media", lambda path: {
+        "source": str(path), "duration_seconds": 5.0, "format": "mov,mp4",
+        "video": {"codec_name": "h264", "width": 720, "height": 1280}, "audio": {},
+    })
+    assert main(["owned-video", "probe", "--project", "gaming-project", "--campaign", "gameplay"]) == 0
+    assert "OWNED_VIDEO_PROBE: PASS" in capsys.readouterr().out
