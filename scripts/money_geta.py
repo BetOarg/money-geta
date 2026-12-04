@@ -937,6 +937,21 @@ def main(argv: list[str] | None = None) -> int:
     library_verify = library_actions.add_parser("verify", help="verify file integrity and current rights approvals")
     library_verify.add_argument("--project")
     library_verify.add_argument("--campaign")
+    owned_video = sub.add_parser("owned-video", help="import and verify local gameplay clips with rights attestations")
+    owned_actions = owned_video.add_subparsers(dest="owned_video_action", required=True)
+    owned_import = owned_actions.add_parser("import", help="copy one local video into the campaign library")
+    owned_import.add_argument("--project", required=True)
+    owned_import.add_argument("--campaign", required=True)
+    owned_import.add_argument("--file", required=True, type=Path)
+    owned_import.add_argument("--rights-basis", choices=("self_recorded", "licensed", "permission_granted"), required=True)
+    owned_import.add_argument("--rights-evidence", required=True)
+    owned_import.add_argument("--reviewer", required=True)
+    owned_import.add_argument("--attribution", default="")
+    owned_import.add_argument("--confirm-rights", action="store_true", help="attest that you own or are authorized to use this clip")
+    for action in ("list", "verify", "probe"):
+        owned_action = owned_actions.add_parser(action, help=f"{action} imported local gameplay videos")
+        owned_action.add_argument("--project", required=True)
+        owned_action.add_argument("--campaign", required=True)
     scene_assets = sub.add_parser("scene-assets", help="suggest approved local assets for scenes of a reviewed script")
     scene_assets.add_argument("--project", required=True)
     scene_assets.add_argument("--campaign", required=True)
@@ -1188,6 +1203,32 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if result["status"] == "PASS" else 2
         except (OSError, ValueError, RuntimeError, MediaLibraryError) as exc:
             print(f"FAIL: media library: {exc}")
+            return 2
+    if args.command == "owned-video":
+        from scripts.owned_video_registry import OwnedVideoError, import_owned_video, list_owned_videos, probe_owned_videos, verify_owned_videos
+        try:
+            if args.owned_video_action == "import":
+                result = import_owned_video(args.project, args.campaign, args.file,
+                    rights_basis=args.rights_basis, rights_evidence=args.rights_evidence,
+                    reviewer=args.reviewer, attribution=args.attribution,
+                    confirm_rights=args.confirm_rights)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                print("NOTE: rights status is an operator attestation, not legal certification; rendering remains blocked.")
+                return 0
+            if args.owned_video_action == "list":
+                print(json.dumps(list_owned_videos(args.project, args.campaign), ensure_ascii=False, indent=2))
+                return 0
+            if args.owned_video_action == "probe":
+                report = probe_owned_videos(args.project, args.campaign)
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+                print("OWNED_VIDEO_PROBE: " + report["status"])
+                return 0 if report["status"] in ("PASS", "EMPTY") else 2
+            report = verify_owned_videos(args.project, args.campaign)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            print("OWNED_VIDEO_LIBRARY: " + report["status"])
+            return 0 if report["status"] == "PASS" else 2
+        except (OSError, ValueError, RuntimeError, OwnedVideoError) as exc:
+            print(f"FAIL: owned video: {exc}")
             return 2
     if args.command == "media-download":
         from scripts.approved_media_download import MediaDownloadError, download_approved_candidate
