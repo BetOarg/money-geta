@@ -12,6 +12,7 @@ MP4, MOV, M4V, MKV, WebM and AVI. Imports are limited to 20 GiB per file. The im
 money-geta owned-video import --project gta-vi --campaign launch --file ".\captures\gameplay.mp4" --rights-basis self_recorded --rights-evidence "Grabación propia realizada por el operador" --reviewer "Operator" --confirm-rights
 money-geta owned-video list --project gta-vi --campaign launch
 money-geta owned-video verify --project gta-vi --campaign launch
+money-geta owned-video probe --project gta-vi --campaign launch
 ```
 
 For third-party material, use licensed or permission_granted and describe the evidence. The confirmation and evidence are operator attestations, not legal certification. Do not import material unless you have the right to use it.
@@ -24,5 +25,7 @@ For third-party material, use licensed or permission_granted and describe the ev
 - Repeated imports of the same bytes do not create duplicate records.
 - Symlinks, unsupported extensions, empty files and files above 20 GiB are rejected.
 - verify checks the stored bytes against the recorded hash.
+- probe runs local FFprobe against integrity-verified imports and requires a decodable video stream, positive duration, codec and dimensions. It reports metadata but does not change the rights ledger.
+- probe requires FFprobe on PATH. A missing FFprobe executable, corrupt file, or invalid video stream is reported as BLOCKED.
 - Imported videos are catalogued but are NOT yet usable for rendering. Timeline selection, frame/scene extraction, QC and render integration are a separate follow-up; the current code intentionally reports usable_for_render: false.
 - No network access, external provider, API key, paid service or publishing action is used.
