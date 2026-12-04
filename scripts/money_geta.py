@@ -948,7 +948,7 @@ def main(argv: list[str] | None = None) -> int:
     owned_import.add_argument("--reviewer", required=True)
     owned_import.add_argument("--attribution", default="")
     owned_import.add_argument("--confirm-rights", action="store_true", help="attest that you own or are authorized to use this clip")
-    for action in ("list", "verify"):
+    for action in ("list", "verify", "probe"):
         owned_action = owned_actions.add_parser(action, help=f"{action} imported local gameplay videos")
         owned_action.add_argument("--project", required=True)
         owned_action.add_argument("--campaign", required=True)
@@ -1205,7 +1205,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"FAIL: media library: {exc}")
             return 2
     if args.command == "owned-video":
-        from scripts.owned_video_registry import OwnedVideoError, import_owned_video, list_owned_videos, verify_owned_videos
+        from scripts.owned_video_registry import OwnedVideoError, import_owned_video, list_owned_videos, probe_owned_videos, verify_owned_videos
         try:
             if args.owned_video_action == "import":
                 result = import_owned_video(args.project, args.campaign, args.file,
@@ -1218,6 +1218,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.owned_video_action == "list":
                 print(json.dumps(list_owned_videos(args.project, args.campaign), ensure_ascii=False, indent=2))
                 return 0
+            if args.owned_video_action == "probe":
+                report = probe_owned_videos(args.project, args.campaign)
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+                print("OWNED_VIDEO_PROBE: " + report["status"])
+                return 0 if report["status"] in ("PASS", "EMPTY") else 2
             report = verify_owned_videos(args.project, args.campaign)
             print(json.dumps(report, ensure_ascii=False, indent=2))
             print("OWNED_VIDEO_LIBRARY: " + report["status"])
